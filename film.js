@@ -3,6 +3,8 @@ import { starfield, shader } from "./stars.js";
 import { body } from "./bodies.js";
 import { evacuation } from "./evacuation.js";
 import { afterglow } from "./afterglow.js";
+import { crew } from "./crew.js";
+import { cast } from "./cast.js";
 
 const smooth = THREE.MathUtils.smoothstep;
 export function film(canvas) {
@@ -12,25 +14,32 @@ export function film(canvas) {
     powerPreference: "high-performance",
   });
   const world = new THREE.Scene();
+  renderer.localClippingEnabled = true;
   const camera = new THREE.PerspectiveCamera(44, 1, 0.025, 600);
   const sky = starfield(),
     sun = body(true),
     giant = body(false);
   const moon = new THREE.Mesh(
     new THREE.SphereGeometry(1, 96, 64),
-    shader(`
+    shader(
+      `
+    uniform vec3 toSun;
     void main(){
       vec3 v=normalize(viewNormal);
       float limb=1.-max(dot(v,normalize(eye)),0.);
-      float c=max(dot(v,normalize(vec3(.89,.43,-1.82))),0.);
+      float c=max(dot(v,normalize(toSun)),0.);
       float dust=turbulence(point.xy*19.);
-      gl_FragColor=vec4(vec3(.009,.011,.017)+vec3(1.,.48,.16)*(c*(1.+dust)+pow(limb,5.)*.34),1.);
+      gl_FragColor=vec4(vec3(.009,.011,.017)+vec3(1.,.48,.16)*(c*(.57+dust)+pow(limb,5.)*.12),1.);
     }
-  `),
+  `,
+      { toSun: { value: new THREE.Vector3() } },
+    ),
   );
   world.add(sky, sun.group, giant.group, moon);
-  const convoy = evacuation(world, giant);
-  const ending = afterglow(world, convoy.prototype);
+  const actors = cast(renderer);
+  const convoy = evacuation(world, giant, actors);
+  const cabin = crew(world, actors);
+  const ending = afterglow(world, convoy.fastShip);
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
@@ -45,7 +54,7 @@ export function film(canvas) {
     const aspect = canvas.clientWidth / canvas.clientHeight;
     const portrait = aspect < 1;
     sun.group.visible = t < 35;
-    moon.visible = t < 17;
+    moon.visible = t < 24;
     camera.clearViewOffset();
     if (t < 35) {
       const open = 1 - smooth(t, 0, 11);
@@ -69,14 +78,18 @@ export function film(canvas) {
       );
       sun.group.rotation.set(-tilt, 0, -0.1, "ZXY");
       sun.update(t, fall, camera);
-      moon.scale.setScalar(0.105);
-      moon.position.set(-0.89 + 0.31 * t, -0.35 + 0.04 * t, 1.84);
+      moon.scale.setScalar(0.08);
+      moon.position.set(-0.73 + 0.25 * t, -0.31 + 0.05 * t, 2.31);
+      sun.globe
+        .getWorldPosition(moon.material.uniforms.toSun.value)
+        .sub(moon.position);
     }
     convoy.draw(t, camera, aspect);
+    cabin(t, camera, aspect);
     ending(t, camera, aspect);
     sky.position.copy(camera.position);
     sky.rotation.y = t * 0.002;
     renderer.render(world, camera);
   }
-  return { resize, draw };
+  return { resize, draw, ready: actors };
 }

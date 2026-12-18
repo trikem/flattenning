@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { shader, randomStream } from "./stars.js";
 
 const random = randomStream(209);
@@ -16,8 +17,13 @@ const shell = new THREE.MeshStandardMaterial({
 const black = new THREE.MeshStandardMaterial({ color: 0x141d27 });
 const amber = new THREE.MeshBasicMaterial({ color: 0xffaf48 });
 const white = new THREE.MeshBasicMaterial({ color: 0xe6fdff });
+const glass = new THREE.MeshStandardMaterial({
+  color: 0x12304a,
+  metalness: 0.4,
+  roughness: 0.16,
+  emissive: 0x081b2b,
+});
 const box = new THREE.BoxGeometry();
-const ball = new THREE.SphereGeometry(1, 32, 24);
 function part(parent, geometry, material, x, y, z, w = 1, h = 1, d = 1) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.scale.set(w, h, d);
@@ -27,7 +33,7 @@ function part(parent, geometry, material, x, y, z, w = 1, h = 1, d = 1) {
 }
 
 // Build one rigid hull per material, then share the geometry across the convoy.
-function vessel(plumeTime) {
+function vessel(plumeTime, boundary) {
   const hull = new THREE.Group();
   function tube(r1, r2, l, z, material, x = 0, y = 0) {
     const shape = new THREE.CylinderGeometry(r1, r2, l, 20).rotateX(
@@ -35,16 +41,70 @@ function vessel(plumeTime) {
     );
     part(hull, shape, material, x, y, z);
   }
-  tube(0.065, 0.21, 0.51, 0.64, shell);
-  tube(0.21, 0.21, 0.78, 0, shell);
-  tube(0.214, 0.214, 0.16, 0.28, black);
-  tube(0.217, 0.217, 0.035, 0.15, amber);
-  tube(0.18, 0.18, 0.64, -0.61, steel);
+  tube(0.041, 0.112, 0.12, 0.847, shell);
+  tube(0.112, 0.155, 0.135, 0.7195, glass);
+  tube(0.155, 0.209, 0.224, 0.54, shell);
+  tube(0.209, 0.206, 0.042, 0.407, steel);
+  tube(0.206, 0.206, 0.763, 0.0045, black);
+  for (let i = 0; i < 4; i++) {
+    tube(0.214, 0.214, 0.145, 0.205 - i * 0.16, shell);
+    tube(0.216, 0.216, 0.009, 0.165 - i * 0.16, steel);
+  }
+  tube(0.214, 0.214, 0.021, 0.355, amber);
+  tube(0.18, 0.18, 0.56, -0.642, steel);
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6,
+      x = Math.cos(a),
+      y = Math.sin(a);
+    part(
+      hull,
+      box,
+      steel,
+      0.212 * x,
+      0.212 * y,
+      -0.014,
+      0.018,
+      0.016,
+      0.735,
+    ).rotation.z = a;
+    part(
+      hull,
+      box,
+      white,
+      0.207 * x,
+      0.207 * y,
+      0.315,
+      0.009,
+      0.044,
+      0.015,
+    ).rotation.z = a;
+    part(
+      hull,
+      box,
+      steel,
+      0.134 * x,
+      0.134 * y,
+      0.724,
+      0.012,
+      0.009,
+      0.158,
+    ).rotation.set(0, -0.31, a, "ZYX");
+  }
   for (let i = 0; i < 8; i++) tube(0.21, 0.21, 0.024, -0.41 - i * 0.056, black);
-  for (const x of [-0.31, 0.31]) {
-    part(hull, box, steel, x * 0.6, 0, -0.26, 0.36, 0.08, 0.95);
-    tube(0.025, 0.124, 0.48, 0.03, shell, x);
-    tube(0.124, 0.124, 0.54, -0.48, steel, x);
+  for (const x of [-0.37, 0.37]) {
+    for (const z of [-0.68, -0.55, -0.25, -0.12]) {
+      part(hull, box, steel, x * 0.63, 0, z, 0.27, 0.047, 0.078).rotation.y =
+        -Math.sign(x) * 0.32;
+    }
+    part(hull, box, black, x * 0.66, 0, -0.4, 0.25, 0.014, 0.48);
+    tube(0.076, 0.125, 0.14, -0.028, shell, x);
+    tube(0.061, 0.076, 0.017, 0.05, steel, x);
+    tube(0.045, 0.061, 0.018, 0.067, glass, x);
+    tube(0.123, 0.123, 0.655, -0.422, black, x);
+    tube(0.13, 0.13, 0.248, -0.241, shell, x);
+    tube(0.132, 0.132, 0.02, -0.285, amber, x);
+    for (let j = 0; j < 6; j++)
+      tube(0.131, 0.131, 0.024, -0.401 - 0.051 * j, steel, x);
     tube(0.078, 0.14, 0.18, -0.84, black, x);
     tube(0.119, 0.119, 0.023, -0.94, white, x);
     for (let i = 0; i < 6; i++)
@@ -62,121 +122,60 @@ function vessel(plumeTime) {
   }
   tube(0.158, 0.158, 0.03, -0.94, white);
   const ship = new THREE.Group();
-  for (const material of [shell, black, steel, amber, white]) {
+  for (const material of [shell, black, steel, amber, white, glass]) {
     const pieces = hull.children
       .filter((m) => m.material === material)
       .map((m) => {
         m.updateMatrix();
         return m.geometry.clone().applyMatrix4(m.matrix);
       });
-    ship.add(new THREE.Mesh(mergeGeometries(pieces), material));
+    const finish = material.clone();
+    finish.clippingPlanes = [boundary];
+    ship.add(new THREE.Mesh(mergeGeometries(pieces), finish));
   }
   const plume = shader(
     `
+    uniform vec4 clip;
     void main(){
-      float brightness=pow(coords.y,2.)*(.83+.17*n(coords*18.+time*9.));
-      gl_FragColor=vec4(mix(vec3(.09,.45,1.),vec3(.85,1.,1.),brightness),brightness);
+      if(dot(clip,vec4(-eye,1.))<0.) discard;
+      float axial=coords.y;
+      float soft=abs(dot(normalize(viewNormal),normalize(eye)));
+      float brightness=pow(axial,2.5)*(.74+.26*n(vec2(point.x,point.z+time*4.)*11.));
+      vec3 c=mix(vec3(.08,.43,1.),vec3(.9,.98,1.),pow(axial,6.));
+      gl_FragColor=vec4(c,brightness*soft);
     }
   `,
-    { time: plumeTime },
+    { time: plumeTime, clip: { value: new THREE.Vector4(0, 0, 0, 1) } },
     {
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     },
   );
-  for (const x of [-0.31, 0, 0.31]) {
-    part(
-      ship,
-      new THREE.CylinderGeometry(0.13, 0.006, 3.6, 10).rotateX(Math.PI / 2),
-      plume,
-      x,
-      0,
-      -2.75,
+  const exhaust = new THREE.Group();
+  exhaust.name = "exhaust";
+  exhaust.position.z = -0.95;
+  const nozzles = [];
+  for (const x of [-0.37, 0, 0.37]) {
+    nozzles.push(
+      new THREE.CylinderGeometry(0.12, 0.012, 2.6, 16)
+        .rotateX(Math.PI / 2)
+        .translate(x, 0, -1.3),
+    );
+    nozzles.push(
+      new THREE.CylinderGeometry(0.08, 0.036, 1.7, 16)
+        .rotateX(Math.PI / 2)
+        .translate(x, 0, -0.85),
     );
   }
-  return ship;
+  exhaust.add(new THREE.Mesh(mergeGeometries(nozzles), plume));
+  ship.add(exhaust);
+  return { ship, plume };
 }
 
-function passenger(index) {
-  const person = new THREE.Group();
-  const suit = shader(`
-    void main(){
-      vec3 v=normalize(viewNormal);
-      float rim=pow(1.-max(0.,dot(v,normalize(eye))),4.);
-      vec3 c=vec3(.013,.022,.034)+vec3(.05,.09,.15)*max(v.y,0.);
-      c+=rim*mix(vec3(.18,.37,.53),vec3(1.,.55,.27),v.x*.5+.5);
-      gl_FragColor=vec4(c,1.);
-    }
-  `);
-  const torso = new THREE.LatheGeometry(
-    [
-      [0.18, -1.06],
-      [0.19, -0.87],
-      [0.159, -0.67],
-      [0.185, -0.49],
-      [0.206, -0.35],
-      [0.206, -0.297],
-      [0.191, -0.263],
-      [0.156, -0.245],
-      [0.103, -0.224],
-      [0.078, -0.19],
-      [0.073, -0.11],
-    ].map(([r, y]) => new THREE.Vector2(r, y)),
-    40,
-  );
-  part(person, torso, suit, 0, 0, 0, 1, 1, 0.64);
-  part(person, ball, suit, 0, -0.134, 0, 0.069, 0.132, 0.077);
-  part(person, ball, suit, 0, 0.009, 0, 0.099, 0.139, 0.127);
-  part(person, ball, suit, 0, -0.056, -0.036, 0.086, 0.102, 0.105);
-  part(person, ball, black, 0, -0.204, 0, 0.114, 0.038, 0.103);
-  part(person, box, steel, 0, -0.325, 0.128, 0.087, 0.009, 0.005);
-  if (index % 3 !== 0) {
-    part(person, ball, suit, 0, 0.042, 0.009, 0.105, 0.122, 0.129);
-    part(
-      person,
-      ball,
-      suit,
-      0,
-      index % 3 === 1 ? 0.012 : -0.082,
-      0.115,
-      0.072,
-      0.068,
-      0.076,
-    );
-  }
-  for (const side of [-1, 1]) {
-    part(person, ball, suit, 0.094 * side, -0.012, 0, 0.017, 0.037, 0.021);
-    part(
-      person,
-      ball,
-      suit,
-      0.19 * side,
-      -0.447,
-      0,
-      0.066,
-      0.18,
-      0.081,
-    ).rotation.z = 0.125 * side;
-    part(
-      person,
-      ball,
-      suit,
-      0.21 * side,
-      -0.68,
-      -0.054,
-      0.057,
-      0.176,
-      0.058,
-    ).rotation.x = 0.49;
-    part(person, ball, suit, 0.21 * side, -0.851, -0.143, 0.046, 0.094, 0.034);
-    part(person, ball, suit, 0.094 * side, -1.228, 0, 0.095, 0.45, 0.104);
-  }
-  return person;
-}
-
-function deck() {
+function deck(cast) {
   const room = new THREE.Group();
   for (const sign of [-1, 1]) {
     for (const x of [1.88, 3.42]) {
@@ -215,27 +214,82 @@ function deck() {
   for (let i = -6; i <= 6; i++)
     part(room, box, black, i * 0.88, -1.5, -3.97, 0.052, 1.36, 0.06);
   const viewers = [];
-  for (const [x, y, z] of [
-    [-1.85, -0.06, -3.4],
-    [-1.27, -0.28, -3.38],
-    [-0.74, -0.085, -2.73],
-    [0.91, -0.23, -3.49],
-    [1.37, -0.09, -3.12],
-    [1.98, 0.01, -3.76],
-  ]) {
-    const figure = passenger(viewers.length);
-    figure.position.set(x, y, z);
-    room.add(figure);
-    viewers.push(figure);
-  }
+  cast.then(({ observers }) => {
+    for (const [model, x, z, height, yaw] of [
+      [0, -1.77, -3.6, 1.04, -0.4],
+      [2, -0.86, -2.95, 1.04, -0.31],
+      [1, 0.87, -3.4, 1.04, 0.19],
+    ]) {
+      const actor = observers[model];
+      const person = clone(actor.scene);
+      const i = viewers.length;
+      person.scale.setScalar(height);
+      person.position.set(x, -1.8, z);
+      person.traverse((o) => {
+        if (!o.isMesh) return;
+        o.material = o.material.clone();
+        o.material.color.setHex([0x607290, 0xc5dafa, 0xd6bdac][i]);
+      });
+      const head = person.getObjectByName(model ? "Head" : "head");
+      const neck = person.getObjectByName("neck");
+      const mixer = new THREE.AnimationMixer(person);
+      if (model === 0)
+        mixer
+          .clipAction(actor.animations.find((a) => a.name === "idle"))
+          .play();
+      else {
+        for (const side of ["Left", "Right"]) {
+          const arm = person.getObjectByName(side + "Arm");
+          const forearm = person.getObjectByName(side + "ForeArm");
+          const hand = person.getObjectByName(side + "Hand");
+          // Pose both arms in the model's frame before turning it to the window.
+          for (const [from, to, z] of [
+            [arm, forearm, 0.01],
+            [forearm, hand, 0.43],
+          ]) {
+            const target = new THREE.Vector3(
+              side === "Left" ? 0.14 : -0.14,
+              -1,
+              z,
+            ).normalize();
+            target.applyQuaternion(
+              from.parent.getWorldQuaternion(new THREE.Quaternion()).invert(),
+            );
+            const axis = to.position
+              .clone()
+              .normalize()
+              .applyQuaternion(from.quaternion);
+            from.quaternion.premultiply(
+              new THREE.Quaternion().setFromUnitVectors(axis, target),
+            );
+          }
+        }
+      }
+      person.rotation.y = Math.PI + yaw;
+      viewers.push({
+        person,
+        x,
+        mixer,
+        head,
+        neck,
+        rest: head.quaternion.clone(),
+        base: neck.quaternion.clone(),
+      });
+      room.add(person);
+    }
+  });
   return { room, viewers };
 }
 
-export function evacuation(world, giant) {
-  const { room, viewers } = deck();
+export function evacuation(world, giant, cast) {
+  const { room, viewers } = deck(cast);
   const ships = new THREE.Group();
+  const traces = new THREE.Group();
   const plumeTime = { value: 0 };
-  const prototype = vessel(plumeTime);
+  const boundary = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1000);
+  const viewPlane = boundary.clone();
+  const { ship: prototype, plume } = vessel(plumeTime, boundary);
+  const stamp = new THREE.PlaneGeometry(1, 1);
   for (let i = 0; i < 24; i++) {
     const ship = prototype.clone();
     ship.userData = {
@@ -245,35 +299,103 @@ export function evacuation(world, giant) {
       delay: random(),
     };
     ships.add(ship);
+    const trace = new THREE.Mesh(
+      stamp,
+      shader(
+        `
+      uniform float life;
+      void main(){
+        vec2 p=point.xy*2.;
+        float r=length(p);
+        float w=turbulence(18.*p+time*.15);
+        float front=abs(r+.06*w-life*.74);
+        float trail=exp(-28.*abs(p.y+.04*(w-.5)))*exp(-abs(p.x)*3.);
+        vec3 c=vec3(.32,.68,1.)*exp(-front*32.)+vec3(1.,.68,.27)*exp(-r*4.)*w*4.;
+        gl_FragColor=vec4(c+vec3(1.,.97,.8)*trail*2.,(1.-life)*smoothstep(0.,.16,life));
+      }
+    `,
+        { life: { value: 0 }, time: plumeTime },
+        {
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        },
+      ),
+    );
+    traces.add(trace);
   }
-  const drive = new THREE.Mesh(
-    new THREE.TorusGeometry(0.57, 0.039, 8, 64),
-    white,
-  );
-  drive.position.z = -0.55;
-  prototype.add(drive);
-  part(prototype, box, steel, 0, 0, -0.55, 1.12, 0.064, 0.093);
-  part(prototype, box, steel, 0, 0, -0.55, 0.063, 1.12, 0.093);
-  const light = new THREE.DirectionalLight(0xffd7b2, 3.7);
-  light.position.set(-4, 6, 2);
+  for (const [z, r, material] of [
+    [-0.585, 0.036, steel],
+    [-0.55, 0.019, white],
+    [-0.515, 0.036, steel],
+  ]) {
+    part(
+      prototype,
+      new THREE.TorusGeometry(0.603, r, 12, 96),
+      material,
+      0,
+      0,
+      z,
+    );
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = (i * Math.PI) / 12;
+    const x = Math.cos(a),
+      y = Math.sin(a);
+    part(
+      prototype,
+      box,
+      i % 3 ? black : shell,
+      0.604 * x,
+      0.604 * y,
+      -0.55,
+      0.083,
+      0.056,
+      0.13,
+    ).rotation.z = a;
+    if (i % 6 === 0)
+      part(
+        prototype,
+        box,
+        steel,
+        0.38 * x,
+        0.38 * y,
+        -0.55,
+        0.43,
+        0.039,
+        0.075,
+      ).rotation.z = a;
+  }
+  const light = new THREE.DirectionalLight(0xffe1bf, 3.4);
+  light.position.set(-4, 3, 1);
+  const backLight = new THREE.DirectionalLight(0x9ecaff, 2.3);
+  backLight.position.set(3, 1, -3);
   world.add(
     ships,
+    traces,
+    backLight,
     room,
     light,
-    new THREE.HemisphereLight(0xadceff, 0x534c63, 1.12),
+    new THREE.HemisphereLight(0xadceff, 0x494e64, 0.66),
   );
   function draw(t, camera, aspect) {
-    const active = t >= 35 && t < 87;
+    const active = t >= 35 && t < 75;
     const inside = t < 57;
     room.visible = inside && active;
     ships.visible = giant.group.visible = active;
+    traces.visible = active && !inside;
     plumeTime.value = t;
+    boundary.constant = 1000;
+    plume.uniforms.clip.value.set(0, 0, 0, 1);
     if (!active) return;
     const u = (t - 35) / 22;
-    const v = (t - 57) / 30;
-    const f = THREE.MathUtils.smoothstep(t, 47, 79);
+    const v = (t - 57) / 18;
+    const flight = inside ? t : 57 + 30 * v;
+    const f = THREE.MathUtils.smoothstep(flight, 47, 79);
     giant.group.rotation.set(-0.5, 0.14, -0.19, "ZXY");
     if (inside) {
+      ships.position.set(0, 0, 0);
+      ships.rotation.set(0, 0, 0);
       camera.position.set(
         -0.47 + 0.96 * u,
         0.065 * Math.sin(u * 4),
@@ -282,20 +404,40 @@ export function evacuation(world, giant) {
       camera.lookAt(0.6 - 0.48 * u, 0.12, -9);
       giant.group.position.set(3.7 - u * 2.1, -0.32, -17);
       giant.group.scale.setScalar(4.08);
-      viewers.forEach((person, i) => {
-        person.rotation.y = 0.24 * Math.sin(t * 0.61 + i * 5);
-        person.rotation.z = 0.047 * Math.sin(t * 0.47 + i);
+      viewers.forEach(({ person, x, mixer, head, neck, rest, base }, i) => {
+        person.position.x =
+          aspect < 0.8 && i ? x * 0.6 + 0.12 + 0.54 * (u - 0.5) : x;
+        person.position.y = -1.8 + 0.008 * Math.sin(1.9 * t + i * 2);
+        head.quaternion.copy(rest);
+        neck.quaternion.copy(base);
+        mixer.setTime(0.67 * t + 1.73 * i);
+        head.rotateY(
+          0.15 * Math.sin(t * 0.55 + i) -
+            0.19 * THREE.MathUtils.smoothstep(t, 48 + i, 53 + i),
+        );
+        neck.rotateX(-0.17 - 0.092 * Math.cos(t * 0.48 + i));
       });
     } else {
       giant.group.position.set(1.6, 0, -2.2);
       giant.group.scale.setScalar(1.95);
       camera.position.set(
-        -6.9 * Math.sin(v * 2.9) + 0.3,
-        1.03 + 2.5 * v,
-        6.5 + 2.6 * v,
+        -5.5 * Math.sin(v * 3.15) + 1.3,
+        1.23 + 2.6 * v,
+        7.1 + 4.4 * v,
       );
       camera.position.multiplyScalar(Math.max(1, 0.82 / aspect));
-      camera.lookAt(-0.5 + 1.8 * v, 0.36, 2 - 4.3 * v);
+      camera.lookAt(-0.7 + 2.3 * v, 0.65 * (1 - v), 0.7 - 2.9 * v);
+      // The fleet and its luminous wakes share Jupiter's plane. Clip the
+      // actual hulls at that boundary and transform it to view space for gas.
+      for (const frame of [ships, traces]) {
+        frame.position.copy(giant.group.position);
+        frame.rotation.copy(giant.group.rotation);
+      }
+      boundary.normal.set(0, 0, 1).applyQuaternion(ships.quaternion);
+      boundary.constant = -boundary.normal.dot(ships.position);
+      camera.updateMatrixWorld();
+      viewPlane.copy(boundary).applyMatrix4(camera.matrixWorldInverse);
+      plume.uniforms.clip.value.set(...viewPlane.normal, viewPlane.constant);
     }
     giant.update(t, f, camera);
     ships.children.forEach((ship, i) => {
@@ -311,23 +453,34 @@ export function evacuation(world, giant) {
         ship.scale.setScalar(0.085 + 0.047 * z);
         ship.visible = a > -0.4;
       } else {
-        const k = THREE.MathUtils.smoothstep(
-          v,
-          0.28 + delay * 0.37,
-          0.49 + delay * 0.38,
-        );
-        ship.visible = k < 1;
+        const arrival = i ? 65 + 17 * delay : 78.7;
+        const size = i ? 0.135 + 0.024 * z : 0.59;
+        const angle = i ? i * 2.4 : Math.PI + 0.55;
+        const radius = i ? 2.32 + 0.47 * z : 3.05;
+        const approach = Math.min(1, (flight - 57) / (arrival - 57));
+        const distance =
+          (i ? 2.35 + z * 0.44 : 5.1) * (1 - approach * approach);
+        const d = distance - Math.max(0, flight - arrival) * 0.53;
+        ship.visible = d > -size;
         ship.position.set(
-          (i ? x : -0.34) - 2.8 * v,
-          (i ? y : 0.21) + v,
-          (i ? z * 0.65 : 3.7) + v * 3.2,
+          radius * Math.cos(angle) - 1.18 * approach,
+          radius * Math.sin(angle) + 0.59 * approach,
+          d,
         );
-        ship.position.z = THREE.MathUtils.lerp(ship.position.z, -2.1, k);
-        ship.rotation.set(-0.28, -0.88, 0.25 + v, "YXZ");
-        ship.scale.setScalar((i ? 0.16 : 0.59) * (1 - k * 0.96));
-        ship.scale.x *= 1 + k * 11;
+        ship.rotation.set(-0.22, -0.86 + x * 0.066, 0.21 + v * 0.52, "YXZ");
+        ship.scale.setScalar(size);
+        const trace = traces.children[i];
+        const life = THREE.MathUtils.clamp(
+          (flight - arrival + size * 1.65) / (1.7 + size * 3.6),
+          0,
+          1,
+        );
+        trace.visible = life > 0 && life < 1;
+        trace.position.set(ship.position.x, ship.position.y, 0.004);
+        trace.material.uniforms.life.value = life;
+        trace.scale.setScalar(size * (4 + life * 2));
       }
     });
   }
-  return { draw, prototype };
+  return { draw, fastShip: prototype };
 }

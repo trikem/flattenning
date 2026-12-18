@@ -1,60 +1,60 @@
-// The score follows film time, including after a seek. Oscillators only
-// start after a user gesture and gain changes are smoothed to prevent clicks.
-export function score() {
+import musicUrl from "./assets/score.mp3";
+import voiceUrl from "./assets/voice.mp3";
+
+// Fetch both stems while the title is visible. Decode once after a user gesture.
+const files = [musicUrl, voiceUrl].map((url) =>
+  fetch(url)
+    .then((response) => {
+      if (!response.ok) throw new Error("Soundtrack unavailable");
+      return response.arrayBuffer();
+    })
+    .catch(() => null),
+);
+
+export function score(onError) {
   const context = new AudioContext();
   const master = context.createGain();
-  master.gain.value = 0;
+  const narrator = context.createGain();
+  narrator.connect(master);
   master.connect(context.destination);
-  const voices = [];
-  function voice(hz, pan, type = "sine") {
-    const osc = context.createOscillator();
-    const level = context.createGain();
-    const stereo = context.createStereoPanner();
-    stereo.pan.value = pan;
-    level.gain.value = 0;
-    osc.type = type;
-    osc.frequency.value = hz;
-    osc.connect(level).connect(stereo).connect(master);
-    osc.start();
-    voices.push({ osc, level });
+  let buffers,
+    sources = [],
+    origin = null;
+
+  function start() {
+    if (origin === null || !buffers) return;
+    // One clock for the two audio tracks and all rendered frames. If the
+    // download finished mid-scene, start both at the current film position.
+    const when = context.currentTime;
+    sources = buffers.map((buffer, i) => {
+      const node = context.createBufferSource();
+      node.buffer = buffer;
+      node.connect(i ? narrator : master);
+      node.start(when, Math.max(0, when - origin));
+      return node;
+    });
   }
-  voice(55, 0, "triangle");
-  voice(82.41, -0.55);
-  voice(110.4, 0.55);
-  voice(164.81, -0.62);
-  voice(220, 0.62);
-  voice(329.63, -0.36);
-  voice(440, 0.4);
-  voice(659.25, 0);
-  voice(41.2, 0);
-  function update(t, playing) {
-    const now = context.currentTime;
-    const bell = (at, width) => Math.exp(-Math.pow((t - at) / width, 2));
-    const rush = bell(27, 5) + bell(78, 6) + bell(106, 4);
-    const danger = bell(56, 16);
-    const light = bell(13, 9) + bell(131, 13);
-    const pulse = Math.pow(0.5 + 0.5 * Math.cos(t * 4.2), 6);
-    const levels = [
-      0.14 + 0.09 * rush,
-      0.12 + 0.022 * Math.sin(t),
-      0.08 + 0.04 * Math.sin(t * 0.63),
-      0.06 + 0.04 * light,
-      0.04 + 0.035 * Math.cos(0.7 * t),
-      0.06 * light,
-      0.048 * bell(129, 12) + 0.04 * danger * pulse,
-      0.017 * danger * pulse,
-      0.23 * rush,
-    ];
-    voices[1].osc.frequency.setTargetAtTime(82.41 - 4.63 * danger, now, 0.18);
-    voices[8].osc.frequency.setTargetAtTime(39 + 19 * rush, now, 0.16);
-    voices.forEach(({ level }, i) =>
-      level.gain.setTargetAtTime(levels[i], now, 0.09),
-    );
-    master.gain.setTargetAtTime(
-      playing ? 0.61 * Math.min(1, t / 2, (150 - t) / 5) : 0,
-      now,
-      0.045,
-    );
+  Promise.all(files.map(async (file) => context.decodeAudioData(await file)))
+    .then((decoded) => {
+      buffers = decoded;
+      start();
+    })
+    .catch(onError);
+
+  function pause() {
+    for (const node of sources) node.stop();
+    sources = [];
+    origin = null;
   }
-  return { update, resume: () => context.resume() };
+  function play(offset) {
+    pause();
+    context.resume();
+    origin = context.currentTime - offset;
+    start();
+  }
+  function mix(sound, voice) {
+    master.gain.setTargetAtTime(sound ? 1 : 0, context.currentTime, 0.015);
+    narrator.gain.setTargetAtTime(voice ? 1 : 0, context.currentTime, 0.015);
+  }
+  return { play, pause, mix, position: () => context.currentTime - origin };
 }

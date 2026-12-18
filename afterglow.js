@@ -4,7 +4,6 @@ import { body } from "./bodies.js";
 
 const random = randomStream(831);
 const smooth = THREE.MathUtils.smoothstep;
-const TAU = 2 * Math.PI;
 
 // Bend short ribbons of light around eddies. All vertices share a plane,
 // so even a dense patch disappears edge-on.
@@ -121,46 +120,83 @@ function brushwork() {
 
 function mountains() {
   const land = new THREE.Group();
-  const ground = new THREE.PlaneGeometry(68, 21, 320, 112).rotateX(
+  const ground = new THREE.PlaneGeometry(42, 24, 560, 240).rotateX(
     -Math.PI / 2,
   );
   const points = ground.attributes.position;
+  const table = Float32Array.from({ length: 65536 }, random);
+  function noise(x, z) {
+    const i = Math.floor(x),
+      j = Math.floor(z);
+    const u = smooth(x - i, 0, 1),
+      v = smooth(z - j, 0, 1);
+    const value = (x, z) => table[(x & 255) + ((z & 255) << 8)];
+    return (
+      (1 - v) * ((1 - u) * value(i, j) + u * value(i + 1, j)) +
+      v * ((1 - u) * value(i, j + 1) + u * value(i + 1, j + 1))
+    );
+  }
   for (let i = 0; i < points.count; i++) {
     const x = points.getX(i),
       z = points.getZ(i);
-    const ridge =
-      Math.sin(0.73 * x + z * 0.44) +
-      0.48 * Math.cos(2.37 * x + z * 1.38) +
-      0.3 * Math.sin(z * 3.88 + x * 4.12);
-    const range = Math.exp(-Math.pow((z + 6) * 0.38, 2));
+    let u = x * 0.31,
+      v = z * 0.36,
+      ridge = 0;
+    for (let octave = 0; octave < 6; octave++) {
+      const r = 1 - Math.abs(2 * noise(u, v) - 1);
+      ridge += r * r * 0.52 ** octave;
+      [u, v] = [1.72 * u + 1.1 * v, 1.72 * v - 1.1 * u];
+    }
+    const range = Math.exp(-((z + 6) ** 2) * 0.153);
     points.setY(
       i,
-      -3.72 + (0.32 + range * 1.2) * (0.27 * random() + 0.51 * ridge + 1.1),
+      -3.25 +
+        (0.052 +
+          range * (0.58 + 1.22 * noise(x * 0.24, z * 0.2)) +
+          0.24 * smooth(Math.abs(x), 3, 8)) *
+          ridge,
     );
   }
   ground.computeVertexNormals();
-  const ice = new THREE.MeshStandardMaterial({
-    color: 0x7890ad,
-    flatShading: true,
-    roughness: 0.84,
-  });
+  const engine = { value: new THREE.Vector3() };
+  const ice = shader(
+    `
+    uniform vec3 engine;
+    void main(){
+      vec2 q=point.xz+point.y*vec2(.13,.62);
+      float a=turbulence(q*4.);
+      float grain=turbulence(q*66.+a);
+      vec3 normal=normalize(viewNormal);
+      vec3 key=normalize(mat3(viewMatrix)*vec3(.93,.34,-.52));
+      float slope=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
+      float frost=smoothstep(.46,1.1,slope+.26*(a+grain-1.));
+      float lit=max(0.,dot(normal,key)+.44*(grain-.5)+.49*(a-.5));
+      vec3 c=mix(vec3(.075,.074,.094),vec3(.37,.45,.62),frost);
+      c*=.37+.72*grain+.52*(a-.5);
+      c*=vec3(.36,.52,.73)+lit*vec3(1.68,1.21,.77);
+      c+=vec3(.26,.58,.95)*exp(-length(point-engine)*1.43)*smoothstep(95.,96.5,time);
+      c=mix(c,vec3(.24,.32,.45),.39*smoothstep(8.,22.,length(eye)));
+      gl_FragColor=vec4(c,1.);
+    }`,
+    { engine },
+  );
   land.add(new THREE.Mesh(ground, ice));
   const dust = [];
-  for (let i = 0; i < 1800; i++)
+  for (let i = 0; i < 3800; i++)
     dust.push(random() * 32 - 16, random() * 19 - 8, random() * 14 - 7);
   const flakes = new THREE.BufferGeometry();
   flakes.setAttribute("position", new THREE.Float32BufferAttribute(dust, 3));
   const frost = new THREE.Points(
     flakes,
     new THREE.PointsMaterial({
-      size: 0.019,
+      size: 0.032,
       color: 0xe0efff,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.48,
     }),
   );
   land.add(frost);
-  return { land, frost };
+  return { land, frost, ice };
 }
 
 export function afterglow(world, ship) {
@@ -191,8 +227,7 @@ export function afterglow(world, ship) {
       void main(){
         vec2 p=coords*4.-2.;
         float r=length(p);
-        float a=atan(p.y,p.x);
-        float k=turbulence(vec2(a*7.,r*35.));
+        float k=turbulence(p*7.+r*32.);
         float ring=exp(-abs(r-1.)*4.)*(.48+k+.23*sin(r*83.+k*4.));
         gl_FragColor=vec4(1.,.74,.31,ring*.86);
       }
@@ -221,7 +256,7 @@ export function afterglow(world, ship) {
       picture.add(orbit);
     }
   }
-  const { land, frost } = mountains();
+  const { land, frost, ice } = mountains();
   const craft = ship.clone();
   world.add(picture, land, craft);
   function draw(t, camera, aspect) {
@@ -230,13 +265,13 @@ export function afterglow(world, ship) {
     craft.visible = t >= 87 && t < 119;
     if (t < 87) return;
     const lift = smooth(t, 96, 108);
-    const turn = smooth(t, 108, 136);
+    const turn = smooth(t, 112.5, 134);
     const retreat = smooth(t, 129, 150);
     const wide = Math.max(1, 1.51 / aspect);
     const ground = t < 108;
     picture.position.set(0, ground ? 2 : 0, ground ? -11 : 0);
     picture.rotation.set(
-      ground ? -0.71 - 0.55 * lift : -1.48 + 1.34 * turn,
+      ground ? -0.71 - 0.55 * lift : -1.552 + 1.41 * turn,
       0.16 * (1 - turn),
       0.1 - 0.19 * turn,
       "ZXY",
@@ -248,22 +283,32 @@ export function afterglow(world, ship) {
         8.4 + 0.023 * (t - 87) + Math.max(0, 1 - aspect) * 9,
       );
       camera.lookAt(0, 0.04 + lift * 3, -7);
-      frost.position.y = -(t - 87) * 0.19;
-      craft.position.set(Math.min(2.25, 2.4 * aspect), -3.65 + lift * 11, 1.9 - lift * 4);
-      craft.rotation.set(-1.42, 0.25, 0.24);
+      frost.position.set(0.025 * (t - 87), -(t - 87) * 0.15, 0);
+      craft.position.set(
+        Math.min(2.25, 2.4 * aspect),
+        -2.66 + lift * 10,
+        1.65 - lift * 4,
+      );
+      ice.uniforms.time.value = t;
+      ice.uniforms.engine.value.copy(craft.position);
+      craft.rotation.set(-Math.PI / 2 + 0.17 * lift, 0.25 * lift, 0.24);
       craft.scale.setScalar(0.57);
     } else {
       camera.position.set(0, 0, (15.7 + turn * 4 + retreat * 12) * wide);
       camera.lookAt(0, 0, 0);
       const run = (t - 108) / 11;
       craft.position.set(
-        1.8 - 3.74 * run,
-        -0.62 + run * 1.19,
-        6 + run * run * 13,
+        2 - 5.32 * run,
+        -1.1 + run * 2.2,
+        (5.3 + run * run * 15.3) * wide,
       );
       craft.rotation.set(-0.18, -0.43, 0.19 + run);
       craft.scale.setScalar(0.87);
     }
+    craft.getObjectByName("exhaust").scale.z = Math.max(
+      0.001,
+      smooth(t, 95.3, 98.4),
+    );
     paint.material.uniforms.time.value = t;
     const beta = 0.58 * retreat;
     paint.material.uniforms.redshift.value = Math.sqrt((1 - beta) / (1 + beta));

@@ -1,33 +1,16 @@
 import { film } from "./film.js";
 import { score } from "./score.js";
+import captions from "./captions.json";
 
 const chapters = [
   [0, "The Sun"],
   [35, "The observation deck"],
   [57, "Escape velocity"],
+  [75, "The crew"],
   [87, "Pluto"],
   [108, "The last light"],
 ];
-const captions = [
-  [2, 7, "We saw the Sun change first."],
-  [9, 15, "A sheet of two-dimensional space had reached its surface."],
-  [16, 22, "The outer layers spread across the plane."],
-  [24, 30, "For a few seconds, we could see all the way to the core."],
-  [36, 41, "In Jupiter’s shadow, the last transports were leaving."],
-  [43, 49, "From the observation deck, we counted every launch."],
-  [51, 56, "Then the horizon began to open."],
-  [58, 64, "The pilots kept their engines at full thrust."],
-  [66, 72, "Every second, the distance to the plane grew smaller."],
-  [74, 80, "Only a ship that could reach light speed could break free."],
-  [82, 86, "The last beacon went quiet."],
-  [88, 94, "On Pluto, ice crystals drifted through the light."],
-  [96, 102, "Two passengers boarded the only ship with a curvature drive."],
-  [103, 107, "We lifted off together."],
-  [109, 115, "Behind us, the Solar System was a line of fire."],
-  [118, 124, "As we turned, the line opened into a sky."],
-  [127, 133, "Each world left a trace in the light of its collapse."],
-  [139, 145, "For a little while longer, we could still see home."],
-];
+
 const $ = (id) => document.getElementById(id);
 const cinema = $("cinema"),
   seek = $("seek"),
@@ -35,6 +18,7 @@ const cinema = $("cinema"),
 const duration = Number(seek.max);
 let playing = false,
   sound = true,
+  voice = true,
   subtitles = true,
   time = 0;
 let last, frame, idle, music;
@@ -77,7 +61,6 @@ function draw() {
   const chapter = chapters.findLastIndex(([t]) => time >= t);
   for (const button of menu.children)
     button.classList.toggle("current", button === menu.children[chapter]);
-  music?.update(time, playing && sound);
 }
 
 function wake() {
@@ -90,7 +73,10 @@ function wake() {
     }, 2900);
 }
 function tick(now) {
-  time = Math.min(duration, time + Math.max(0, now - last) * 0.001);
+  time = Math.min(
+    duration,
+    music ? music.position() : time + Math.max(0, now - last) * 0.001,
+  );
   last = now;
   if (time >= duration) {
     pause();
@@ -110,7 +96,7 @@ function pause() {
   pressed("toggle", false);
   $("toggle").title = "Play (Space)";
   $("toggle").setAttribute("aria-label", "Play");
-  music?.update(time, false);
+  music?.pause();
   wake();
 }
 function play() {
@@ -122,9 +108,14 @@ function play() {
   pressed("toggle", true);
   $("toggle").title = "Pause (Space)";
   $("toggle").setAttribute("aria-label", "Pause");
-  if (sound) {
-    music ??= score();
-    music.resume();
+  if (window.AudioContext) {
+    music ??= score(() => {
+      $("error").textContent =
+        "Audio could not load. You can still watch with captions.";
+      $("error").hidden = false;
+    });
+    music.mix(sound, voice);
+    music.play(time);
   }
   last = performance.now();
   tick(last);
@@ -132,6 +123,7 @@ function play() {
 }
 function jump(value) {
   time = Math.min(duration, Math.max(0, value));
+  if (playing) music?.play(time);
   cinema.classList.remove("poster");
   last = performance.now();
   draw();
@@ -165,11 +157,13 @@ $("audio").onclick = () => {
   sound = !sound;
   pressed("audio", sound);
   $("audio").title = sound ? "Mute (M)" : "Unmute (M)";
-  if (sound && playing) {
-    music ??= score();
-    music.resume();
-  }
-  music?.update(time, playing && sound);
+  music?.mix(sound, voice);
+};
+$("voice").onclick = () => {
+  voice = !voice;
+  pressed("voice", voice);
+  $("voice").title = voice ? "Disable narration (N)" : "Enable narration (N)";
+  music?.mix(sound, voice);
 };
 $("cc").onclick = () => {
   subtitles = !subtitles;
@@ -195,6 +189,7 @@ document.addEventListener("keydown", (e) => {
     jump(time + (e.key === "ArrowLeft" ? -5 : 5));
   } else if (e.key === "Escape") toggleMenu(false);
   else if (e.key.toLowerCase() === "m") $("audio").click();
+  else if (e.key.toLowerCase() === "n") $("voice").click();
   else if (e.key.toLowerCase() === "c") $("cc").click();
   else if (e.key.toLowerCase() === "f" && document.fullscreenEnabled)
     $("full").click();
@@ -212,3 +207,9 @@ function resize() {
 }
 window.addEventListener("resize", resize);
 resize();
+movie?.ready.then(resize).catch((error) => {
+  console.error(error);
+  $("error").textContent =
+    "The character models could not load. Reload the film to try again.";
+  $("error").hidden = false;
+});

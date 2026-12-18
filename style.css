@@ -259,23 +259,28 @@ button[aria-pressed="true"] .off {
 button[aria-pressed="true"] .on {
   display: block;
 }
-#cc[aria-pressed="true"] {
+#cc[aria-pressed="true"],
+#voice[aria-pressed="true"] {
   color: var(--gold);
 }
 #caption {
   position: absolute;
   width: 90%;
-  bottom: 17%;
+  bottom: max(15%, 100px);
   left: 5%;
   pointer-events: none;
   font:
     normal clamp(18px, 2vw, 32px)/1.4 Georgia,
     serif;
   text-align: center;
+  text-wrap: balance;
   text-shadow:
     0 2px 4px black,
     0 1px 14px black,
     0 0 35px black;
+}
+.idle #caption {
+  bottom: 8%;
 }
 #error {
   position: absolute;
@@ -341,5 +346,13 @@ button[aria-pressed="true"] .on {
   #menu button {
     min-height: 30px;
     padding: 6px;
+  }
+}
+@media (max-width: 380px) {
+  .row {
+    gap: 3px;
+  }
+  #clock span + span {
+    margin: 0;
   }
 }
