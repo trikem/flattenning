@@ -1,0 +1,16 @@
+{
+  "name": "flattenning",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --base=./",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "0.182.0"
+  },
+  "devDependencies": {
+    "vite": "^7.3.1"
+  }
+}

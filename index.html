@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#04070e" />
+    <title>The Flattening · Death’s End</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main id="cinema" class="poster">
+      <canvas
+        id="screen"
+        aria-label="A three-dimensional film of the Solar System collapsing into a plane"
+      ></canvas>
+      <div id="shade"></div>
+      <div id="fade"></div>
+      <div id="cover">
+        <div class="credit">
+          <svg
+            viewBox="0 0 42 36"
+            width="42"
+            height="36"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            aria-hidden="true"
+          >
+            <circle cx="21" cy="18" r="15" />
+            <ellipse
+              cx="21"
+              cy="18"
+              rx="20"
+              ry="6"
+              transform="rotate(-24 21 18)"
+            />
+            <ellipse
+              cx="21"
+              cy="18"
+              rx="15"
+              ry="6"
+              transform="rotate(-24 21 18)"
+            />
+            <circle cx="34" cy="7" r="2" fill="currentColor" />
+          </svg>
+          Inspired by Liu Cixin’s Death’s End
+        </div>
+        <h1><em>The</em> Flattening</h1>
+        <button id="start">
+          <span class="circle"
+            ><svg viewBox="0 0 24 24">
+              <path
+                d="M6 3L21 12 6 21Z"
+                fill="currentColor"
+                stroke="none"
+              /></svg></span
+          ><span id="playLabel">Play film</span
+          ><span class="length">02:30</span>
+        </button>
+      </div>
+      <div id="caption"></div>
+      <div id="controls">
+        <div id="timeline">
+          <div id="track"><div id="progress"></div></div>
+          <input
+            id="seek"
+            type="range"
+            min="0"
+            max="150"
+            value="0"
+            step="0.1"
+            aria-label="Film position"
+          />
+        </div>
+        <div class="row">
+          <button id="toggle" aria-label="Play" title="Play (Space)">
+            <svg viewBox="0 0 24 24">
+              <path class="off" d="M6 3L21 12 6 21Z" fill="currentColor" />
+              <path class="on" d="M8 4V20M16 4V20" stroke-width="4" />
+            </svg>
+          </button>
+          <div id="clock">
+            <span id="elapsed">00:00</span><span> / </span>02:30
+          </div>
+          <button
+            id="chapters"
+            aria-expanded="false"
+            aria-controls="menu"
+            title="Chapters"
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M8 5H22M8 12H22M8 19H22M2 5H3M2 12H3M2 19H3" />
+            </svg>
+            <span>Chapters</span>
+          </button>
+          <div id="menu" hidden></div>
+          <button
+            id="audio"
+            aria-label="Sound"
+            aria-pressed="true"
+            title="Mute (M)"
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9H7L12 5V19L7 15H3Z" />
+              <path class="on" d="M16 8Q20 12 16 16M19 5Q26 12 19 19" />
+              <path class="off" d="M16 9L22 15M22 9L16 15" />
+            </svg>
+          </button>
+          <button
+            id="cc"
+            aria-label="Captions"
+            aria-pressed="true"
+            title="Captions (C)"
+          >
+            <svg viewBox="0 0 24 24">
+              <rect x="1.5" y="4.5" width="21" height="15" rx="2" />
+              <path d="M10 10Q6 7 6 12T10 14M18 10Q14 7 14 12T18 14" />
+            </svg>
+          </button>
+          <button id="full" aria-label="Full screen" title="Full screen (F)">
+            <svg viewBox="0 0 24 24">
+              <path class="off" d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15" />
+              <path class="on" d="M9 3V9H3M15 3V9H21M21 15H15V21M9 21V15H3" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <p id="error" hidden>
+        WebGL 2 is unavailable. Enable hardware acceleration or open the film in
+        a WebGL 2 browser.
+      </p>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
