@@ -4,6 +4,7 @@ import { body } from "./bodies.js";
 
 const random = randomStream(831);
 const smooth = THREE.MathUtils.smoothstep;
+const sunDirection = new THREE.Vector3(0.93, 0.34, -0.52);
 
 // Bend short ribbons of light around eddies. All vertices share a plane,
 // so even a dense patch disappears edge-on.
@@ -161,26 +162,55 @@ function mountains() {
   const engine = { value: new THREE.Vector3() };
   const ice = shader(
     `
+    #include <common>
+    #include <shadowmap_pars_fragment>
+    uniform bool receiveShadow;
+    #include <shadowmask_pars_fragment>
     uniform vec3 engine;
+    uniform vec3 sunDirection;
     void main(){
       vec2 q=point.xz+point.y*vec2(.13,.62);
       float a=turbulence(q*4.);
       float grain=turbulence(q*66.+a);
       vec3 normal=normalize(viewNormal);
-      vec3 key=normalize(mat3(viewMatrix)*vec3(.93,.34,-.52));
+      vec3 key=normalize(mat3(viewMatrix)*sunDirection);
       float slope=dot(normal,mat3(viewMatrix)*vec3(0.,1.,0.));
       float frost=smoothstep(.46,1.1,slope+.26*(a+grain-1.));
       float lit=max(0.,dot(normal,key)+.44*(grain-.5)+.49*(a-.5));
       vec3 c=mix(vec3(.075,.074,.094),vec3(.37,.45,.62),frost);
       c*=.37+.72*grain+.52*(a-.5);
-      c*=vec3(.36,.52,.73)+lit*vec3(1.68,1.21,.77);
+      c*=vec3(.27,.40,.60)+lit*getShadowMask()*vec3(1.82,1.38,.91);
       c+=vec3(.26,.58,.95)*exp(-length(point-engine)*1.43)*smoothstep(95.,96.5,time);
       c=mix(c,vec3(.24,.32,.45),.39*smoothstep(8.,22.,length(eye)));
       gl_FragColor=vec4(c,1.);
     }`,
-    { engine },
+    {
+      engine,
+      sunDirection: { value: sunDirection },
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
+    },
+    {
+      lights: true,
+      shadowSide: THREE.DoubleSide,
+      vertexShader: `
+        #include <common>
+        #include <shadowmap_pars_vertex>
+        varying vec3 point,viewNormal,eye;
+        void main(){
+          point=position;
+          vec4 worldPosition=modelMatrix*vec4(position,1.);
+          vec3 transformedNormal=normalMatrix*normal;
+          viewNormal=transformedNormal;
+          vec4 viewPosition=viewMatrix*worldPosition;
+          eye=-viewPosition.xyz;
+          gl_Position=projectionMatrix*viewPosition;
+          #include <shadowmap_vertex>
+        }`,
+    },
   );
-  land.add(new THREE.Mesh(ground, ice));
+  const terrain = new THREE.Mesh(ground, ice);
+  terrain.castShadow = terrain.receiveShadow = true;
+  land.add(terrain);
   const dust = [];
   for (let i = 0; i < 3800; i++)
     dust.push(random() * 32 - 16, random() * 19 - 8, random() * 14 - 7);
@@ -199,7 +229,7 @@ function mountains() {
   return { land, frost, ice };
 }
 
-export function afterglow(world, ship) {
+export function afterglow(world, ship, light) {
   const picture = new THREE.Group();
   const paint = brushwork();
   picture.add(paint);
@@ -258,6 +288,10 @@ export function afterglow(world, ship) {
   }
   const { land, frost, ice } = mountains();
   const craft = ship.clone();
+  // The drive ring is added after the convoy hulls are built. Exclude exhaust.
+  for (const part of craft.children) {
+    if (part.isMesh) part.castShadow = part.receiveShadow = true;
+  }
   world.add(picture, land, craft);
   function draw(t, camera, aspect) {
     picture.visible = t >= 87;
@@ -277,6 +311,9 @@ export function afterglow(world, ship) {
       "ZXY",
     );
     if (ground) {
+      // Same low, raking light for the terrain and the ship at launch.
+      light.target.position.set(0, -1, -2);
+      light.position.copy(light.target.position).addScaledVector(sunDirection, 30);
       camera.position.set(
         -2 + 0.13 * (t - 87),
         -1.65 + lift * 8,
@@ -304,6 +341,8 @@ export function afterglow(world, ship) {
       );
       craft.rotation.set(-0.18, -0.43, 0.19 + run);
       craft.scale.setScalar(0.87);
+      light.target.position.copy(craft.position);
+      light.position.set(-24, 18, 6).add(craft.position);
     }
     craft.getObjectByName("exhaust").scale.z = Math.max(
       0.001,

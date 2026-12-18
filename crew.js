@@ -21,9 +21,11 @@ function crossing(material, front, layer) {
       vec3 world=(modelMatrix*vec4(transformed,1.)).xyz;
       distanceToPlane=front-world.x+.18*world.y;
       float progress=smoothstep(-.26,.26,distanceToPlane);
+      // Pull crossed vertices away from the moving edge. The first fingers
+      // travel farthest, and depth separates into bands across the sheet.
       vec3 planar=world;
-      planar.x=1.19*world.x+.12*world.z;
-      planar.y+=.05*world.z;
+      planar.x-=.96*max(0.,distanceToPlane)+.42*world.z;
+      planar.y=1.18*world.y+.10*world.z;
       planar.z*=.009;
       vec4 mvPosition=viewMatrix*vec4(mix(world,planar,progress),1.);
       gl_Position=projectionMatrix*mvPosition;
@@ -34,8 +36,8 @@ function crossing(material, front, layer) {
         ? `
       float rim=1.-abs(dot(normalize(vViewPosition),normal));
       if(distanceToPlane>0.){
-        if(rim<.94 || distanceToPlane>.15)discard;
-        outgoingLight=vec3(.035,.091,.12);
+        if(rim<.91)discard;
+        outgoingLight=vec3(.035,.091,.15)*smoothstep(.91,1.,rim);
       }else{
         outgoingLight+=vec3(.085,.18,.29)*pow(rim,3.);
         outgoingLight+=vec3(.9,.32,.08)*exp(distanceToPlane*7.);
@@ -51,6 +53,8 @@ function crossing(material, front, layer) {
         edge +
           `
         outgoingLight+=vec3(2.,1.4,.62)*exp(-abs(distanceToPlane)*43.);
+        // Keep the sheet luminous as its projected area shrinks to a line.
+        outgoingLight+=vec3(.84,.39,.12)*(1.-smoothstep(.0,.23,abs(viewMatrix[2].z)));
         #include <opaque_fragment>
       `,
       );
@@ -441,19 +445,22 @@ export function crew(world, cast, onVideoFrame) {
       camera.zoom = THREE.MathUtils.lerp(1, aspect / frameAspect, match);
       camera.updateProjectionMatrix();
     }
+    // Track the midpoint of the widening sheet without moving the video match.
+    const spread = 0.96 * Math.max(0, front.value + 1.36);
     const distance =
-      (2.85 - 0.25 * turn - 0.52 * close) *
+      (2.85 - 0.25 * turn + 0.60 * spread + 1.15 * Math.sin(angle)) *
       THREE.MathUtils.lerp(
         Math.max(1, (1.93 - 0.7 * close) / aspect),
         1.93 / frameAspect,
         match,
       );
-    const x = 0.32 * (1 - close) - 0.5 * close;
+    const x = 0.32 * (1 - close) - 0.5 * close - 0.50 * spread;
+    const y = 0.04 - 0.29 * smooth(t, 78, 80.5);
     camera.position.set(
       x - 0.85 * (1 - turn) - Math.sin(angle) * distance,
-      0.04,
+      y,
       Math.cos(angle) * distance,
     );
-    camera.lookAt(x, 0.04, 0);
+    camera.lookAt(x, y, 0);
   };
 }

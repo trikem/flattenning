@@ -131,7 +131,11 @@ function vessel(plumeTime, boundary) {
       });
     const finish = material.clone();
     finish.clippingPlanes = [boundary];
-    ship.add(new THREE.Mesh(mergeGeometries(pieces), finish));
+    finish.clipShadows = true;
+    const hullPart = new THREE.Mesh(mergeGeometries(pieces), finish);
+    hullPart.castShadow = true;
+    hullPart.receiveShadow = true;
+    ship.add(hullPart);
   }
   const plume = shader(
     `
@@ -367,7 +371,12 @@ export function evacuation(world, giant, cast) {
       ).rotation.z = a;
   }
   const light = new THREE.DirectionalLight(0xffe1bf, 3.4);
-  light.position.set(-4, 3, 1);
+  const shadow = light.shadow;
+  shadow.mapSize.set(2048, 2048);
+  shadow.bias = -0.00008;
+  shadow.normalBias = 0.003;
+  shadow.radius = 1.4;
+  shadow.camera.far = 65;
   const backLight = new THREE.DirectionalLight(0x9ecaff, 2.3);
   backLight.position.set(3, 1, -3);
   world.add(
@@ -376,11 +385,25 @@ export function evacuation(world, giant, cast) {
     backLight,
     room,
     light,
+    light.target,
     new THREE.HemisphereLight(0xadceff, 0x494e64, 0.66),
   );
   function draw(t, camera, aspect) {
     const active = t >= 35 && t < 75;
     const inside = t < 57;
+    const pluto = t >= 87 && t < 108;
+    light.castShadow = active || (t >= 87 && t < 119);
+    backLight.intensity = light.castShadow ? 0.85 : 2.3;
+    // Bound the sun's shadow map to the fleet, the launch site or one hull.
+    const extent = active ? (inside ? 9 : 6) : pluto ? 13 : 1.3;
+    const bounds = shadow.camera;
+    if (bounds.right !== extent) {
+      bounds.left = bounds.bottom = -extent;
+      bounds.right = bounds.top = extent;
+      bounds.updateProjectionMatrix();
+    }
+    light.target.position.set(0, 0, active ? (inside ? -7 : -2) : 0);
+    light.position.set(-24, 18, 6).add(light.target.position);
     room.visible = inside && active;
     ships.visible = giant.group.visible = active;
     traces.visible = active && !inside;
@@ -482,5 +505,5 @@ export function evacuation(world, giant, cast) {
       }
     });
   }
-  return { draw, fastShip: prototype };
+  return { draw, fastShip: prototype, light };
 }

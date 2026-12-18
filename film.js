@@ -15,6 +15,8 @@ export function film(canvas, onVideoFrame) {
   });
   const world = new THREE.Scene();
   renderer.localClippingEnabled = true;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const camera = new THREE.PerspectiveCamera(44, 1, 0.025, 600);
   const sky = starfield(),
     sun = body(true),
@@ -39,7 +41,7 @@ export function film(canvas, onVideoFrame) {
   const actors = cast(renderer);
   const convoy = evacuation(world, giant, actors);
   const cabin = crew(world, actors, onVideoFrame);
-  const ending = afterglow(world, convoy.fastShip);
+  const ending = afterglow(world, convoy.fastShip, convoy.light);
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;

@@ -38,7 +38,9 @@ The final picture represents transient emission during the collapse. The camera 
 
 The crew chapter opens with three seconds of silent video generated in Google Gemini from a frame of the original animation. The excerpt plays in reverse so the amber boundary advances and the final pose matches the animated astronauts. A shader reveals the Three.js scene along the boundary. If the video cannot play, the original animation runs throughout.
 
-Part V describes bones, muscle fibres and fine vessels becoming visible together. The shot uses two posed skeletons, branching curves and a moving boundary shared by each suit and its interior. The depth of the geometry falls to less than one percent. This is a visual interpretation of the novel, with simplified anatomy.
+Part V describes bones, muscle fibres and fine vessels becoming visible together. The moving boundary stretches each suit, skeleton and network of fibres across the sheet as its depth falls to less than one percent. The parts that cross first travel farthest. This is a visual interpretation of the novel, with simplified anatomy.
+
+The transport hulls cast shadows on their own structures and one another. On Pluto, the same low sun casts shadows from the ship and ice ridges while the engines light the snow beneath the ship.
 
 ## Sound and credits
 
