@@ -7,7 +7,7 @@ import { crew } from "./crew.js";
 import { cast } from "./cast.js";
 
 const smooth = THREE.MathUtils.smoothstep;
-export function film(canvas) {
+export function film(canvas, onVideoFrame) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -38,7 +38,7 @@ export function film(canvas) {
   world.add(sky, sun.group, giant.group, moon);
   const actors = cast(renderer);
   const convoy = evacuation(world, giant, actors);
-  const cabin = crew(world, actors);
+  const cabin = crew(world, actors, onVideoFrame);
   const ending = afterglow(world, convoy.fastShip);
   function resize() {
     const w = canvas.clientWidth,
@@ -50,11 +50,12 @@ export function film(canvas) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  function draw(t) {
+  function draw(t, playing = false) {
     const aspect = canvas.clientWidth / canvas.clientHeight;
     const portrait = aspect < 1;
     sun.group.visible = t < 35;
     moon.visible = t < 24;
+    camera.zoom = 1;
     camera.clearViewOffset();
     if (t < 35) {
       const open = 1 - smooth(t, 0, 11);
@@ -85,7 +86,7 @@ export function film(canvas) {
         .sub(moon.position);
     }
     convoy.draw(t, camera, aspect);
-    cabin(t, camera, aspect);
+    if (cabin(t, camera, aspect, playing) === false) return;
     ending(t, camera, aspect);
     sky.position.copy(camera.position);
     sky.rotation.y = t * 0.002;

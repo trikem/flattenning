@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { randomStream, shader } from "./stars.js";
+import crewUrl from "./assets/crew.mp4";
 
 const smooth = THREE.MathUtils.smoothstep;
 const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
@@ -272,10 +273,99 @@ function pilot(suit, bones, front, far) {
   return group;
 }
 
-export function crew(world, cast) {
+// The last frame of the silent shot matches the 16:9 camera at 77 + 23/24 s.
+const frameAspect = 16 / 9;
+function crewShot(cabin, onVideoFrame) {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  const texture = new THREE.VideoTexture(video);
+  video.onloadeddata = video.onseeked = () => {
+    texture.needsUpdate = true;
+    onVideoFrame();
+  };
+  video.onerror = onVideoFrame;
+  video.src = crewUrl;
+
+  const uniforms = {
+    shot: { value: texture },
+    fit: { value: new THREE.Vector2() },
+    time: { value: 0 },
+    front: { value: 0 },
+  };
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: `
+        varying vec2 coords;
+        void main(){
+          coords=uv;
+          gl_Position=vec4(position.xy,0.,1.);
+        }`,
+      fragmentShader: `
+        uniform sampler2D shot;
+        uniform vec2 fit;
+        uniform float time,front;
+        varying vec2 coords;
+        void main(){
+          vec2 p=(coords-.5)*fit+.5;
+          if(any(greaterThan(abs(p-.5),vec2(.5)))){
+            gl_FragColor=vec4(0.,0.,0.,1.-smoothstep(77.95,78.65,time));
+            return;
+          }
+          // Spread the handoff from the slanted seam as the glove lights up.
+          float d=abs(p.x-front-.1*(p.y-.5));
+          float start=77.77+.14*smoothstep(0.,.72,d);
+          float alpha=1.-smoothstep(start,start+.09,time);
+          gl_FragColor=vec4(texture2D(shot,p).rgb,alpha);
+        }`,
+    }),
+  );
+  screen.frustumCulled = false;
+  screen.renderOrder = 100;
+  cabin.add(screen);
+
+  let failed = false;
+  return (t, aspect, playing, front) => {
+    const active = t >= 75 && t < 78;
+    if ((!active || !playing) && !video.paused) video.pause();
+    screen.visible = false;
+    if (failed || video.error || t < 75 || t >= 78.65) return 0;
+    if (active && video.readyState >= video.HAVE_METADATA) {
+      // Follow the film clock. Seek to the middle of a frame when scrubbing.
+      const offset = t - 75;
+      const target = playing ? offset : (Math.floor(offset * 24) + 0.5) / 24;
+      if (Math.abs(video.currentTime - target) > (playing ? 0.075 : 0.001))
+        video.currentTime = target;
+      if (playing && video.paused && !video.ended)
+        video.play().catch((error) => {
+          if (error.name !== "AbortError") failed = true;
+        });
+    }
+    // Keep the previous frame on screen until a paused seek finishes.
+    if (active && !playing && video.seeking) return null;
+    if (video.readyState < video.HAVE_CURRENT_DATA || video.seeking) return 0;
+    screen.visible = true;
+    uniforms.time.value = t;
+    uniforms.fit.value.set(
+      Math.max(1, aspect / frameAspect),
+      Math.max(1, frameAspect / aspect),
+    );
+    uniforms.front.value = 0.19 + (front + 1.38) / 6.6;
+    return 1 - smooth(t, 78, 78.65);
+  };
+}
+
+export function crew(world, cast, onVideoFrame) {
   const cabin = new THREE.Group();
   world.add(cabin);
   const front = { value: -2 };
+  const shot = crewShot(cabin, onVideoFrame);
   const pilots = [];
   cast.then(({ suit, bones }) => {
     pilots.push(
@@ -321,13 +411,15 @@ export function crew(world, cast) {
   );
   wall.position.z = -1.65;
   cabin.add(wall);
-  return (t, camera, aspect) => {
+  return (t, camera, aspect, playing) => {
     cabin.visible = t >= 75 && t < 87;
+    front.value = -1.72 + 4.25 * smooth(t, 76.4, 85.4);
+    const match = shot(t, aspect, playing, front.value);
+    if (match === null) return false;
     if (!cabin.visible) return;
     const turn = smooth(t, 75, 82.5),
       close = smooth(t, 82.8, 86.6);
     wall.material.uniforms.dissolve.value = smooth(t, 83.2, 85.1);
-    front.value = -1.72 + 4.25 * smooth(t, 76.4, 85.4);
     if (pilots.length) {
       const [near, far] = pilots;
       near.userData.reach(t);
@@ -344,9 +436,18 @@ export function crew(world, cast) {
     }
     // Once both rigs lie in the sheet, orbit until it is nearly edge-on.
     const angle = 1.565 * smooth(t, 83.8, 86.65);
+    // Keep both helmets registered with the fitted shot on narrow screens.
+    if (match && aspect < frameAspect) {
+      camera.zoom = THREE.MathUtils.lerp(1, aspect / frameAspect, match);
+      camera.updateProjectionMatrix();
+    }
     const distance =
       (2.85 - 0.25 * turn - 0.52 * close) *
-      Math.max(1, (1.93 - 0.7 * close) / aspect);
+      THREE.MathUtils.lerp(
+        Math.max(1, (1.93 - 0.7 * close) / aspect),
+        1.93 / frameAspect,
+        match,
+      );
     const x = 0.32 * (1 - close) - 0.5 * close;
     camera.position.set(
       x - 0.85 * (1 - turn) - Math.sin(angle) * distance,

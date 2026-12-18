@@ -31,7 +31,9 @@ const toggleMenu = (open) => {
   $("chapters").setAttribute("aria-expanded", String(open));
 };
 const movie = $("screen").getContext("webgl2", { antialias: true })
-  ? film($("screen"))
+  ? film($("screen"), () => {
+      if (!playing && time >= 75 && time < 78) draw();
+    })
   : null;
 if (!movie) {
   $("error").hidden = false;
@@ -40,7 +42,7 @@ if (!movie) {
 }
 
 function draw() {
-  movie?.draw(time);
+  movie?.draw(time, playing);
   seek.value = time;
   seek.setAttribute("aria-valuetext", stamp(time));
   $("elapsed").textContent = stamp(time);
@@ -97,6 +99,7 @@ function pause() {
   $("toggle").title = "Play (Space)";
   $("toggle").setAttribute("aria-label", "Play");
   music?.pause();
+  if (time >= 75 && time < 78) draw();
   wake();
 }
 function play() {

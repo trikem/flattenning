@@ -2,7 +2,7 @@
 
 [Watch the 2½-minute film](https://trikem.github.io/flattenning/)
 
-An unofficial Three.js interpretation of the dimensional collapse in Liu Cixin’s *Death’s End*. The browser renders each frame in WebGL 2, including the people and their transformation. The original narration, captions and score load alongside the models and textures. The crew sequence includes a stylized anatomical view.
+An unofficial Three.js interpretation of the dimensional collapse in Liu Cixin’s *Death’s End*. The browser renders the film in WebGL 2. The original narration, captions and score load alongside the models and textures. The crew sequence includes a stylized anatomical view.
 
 ## Watch locally
 
@@ -35,6 +35,8 @@ The Sun’s textured surface and interior bands draw on [NASA’s description of
 The dimensional collapse, its light-speed escape condition, and the curvature drive belong to the novel. The animation clips a sphere against a plane and expands a disk as the sphere passes through. Disk area grows with transition progress. This is an artistic rule for revealing hidden layers. It predicts neither mass density nor released energy.
 
 The final picture represents transient emission during the collapse. The camera changes its angle to a sheet of curved ribbons. The blue currents and yellow halos borrow the visual vocabulary of Van Gogh’s [*The Starry Night*](https://www.moma.org/collection/works/79802). The retreat uses the [longitudinal Doppler frequency ratio](https://stuff.mit.edu/afs/athena/course/8/8.20/www/sols/sol3.pdf), `sqrt((1 - β) / (1 + β))`, to attenuate blue and green in the ribbons. This is a color cue using an illustrative speed parameter. The camera does not trace relativistic light paths or simulate a massive observer at light speed.
+
+The crew chapter opens with three seconds of silent video generated in Google Gemini from a frame of the original animation. The excerpt plays in reverse so the amber boundary advances and the final pose matches the animated astronauts. A shader reveals the Three.js scene along the boundary. If the video cannot play, the original animation runs throughout.
 
 Part V describes bones, muscle fibres and fine vessels becoming visible together. The shot uses two posed skeletons, branching curves and a moving boundary shared by each suit and its interior. The depth of the geometry falls to less than one percent. This is a visual interpretation of the novel, with simplified anatomy.
 
