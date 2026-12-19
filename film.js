@@ -5,6 +5,9 @@ import { evacuation } from "./evacuation.js";
 import { afterglow } from "./afterglow.js";
 import { crew } from "./crew.js";
 import { cast } from "./cast.js";
+import { videoShot } from "./video-shot.js";
+import familiesUrl from "./assets/families.mp4";
+import { filmLook } from "./film-look.js";
 
 const smooth = THREE.MathUtils.smoothstep;
 export function film(canvas, onVideoFrame) {
@@ -39,6 +42,9 @@ export function film(canvas, onVideoFrame) {
   );
   world.add(sky, sun.group, giant.group, moon);
   const actors = cast(renderer);
+  const deck = new THREE.Scene();
+  const families = videoShot(deck, familiesUrl, 35, 45, onVideoFrame);
+  const finish = filmLook(renderer);
   const convoy = evacuation(world, giant, actors);
   const cabin = crew(world, actors, onVideoFrame);
   const ending = afterglow(world, convoy.fastShip, convoy.light);
@@ -87,12 +93,19 @@ export function film(canvas, onVideoFrame) {
         .getWorldPosition(moon.material.uniforms.toSun.value)
         .sub(moon.position);
     }
+    const watching = families(t, aspect, playing);
+    const crewFrame = cabin(t, camera, aspect, playing);
+    if (watching === null || crewFrame === false) return false;
+    if (watching) {
+      renderer.render(deck, camera);
+      return;
+    }
     convoy.draw(t, camera, aspect);
-    if (cabin(t, camera, aspect, playing) === false) return;
     ending(t, camera, aspect);
     sky.position.copy(camera.position);
     sky.rotation.y = t * 0.002;
     renderer.render(world, camera);
+    if (t < 75 || t >= 77.75) finish(t, camera);
   }
   return { resize, draw, ready: actors };
 }

@@ -30,9 +30,10 @@ const toggleMenu = (open) => {
   menu.hidden = !open;
   $("chapters").setAttribute("aria-expanded", String(open));
 };
+const inVideo = () => (time >= 35 && time < 45) || (time >= 75 && time < 78);
 const movie = $("screen").getContext("webgl2", { antialias: true })
   ? film($("screen"), () => {
-      if (!playing && time >= 75 && time < 78) draw();
+      if (!playing && inVideo()) draw();
     })
   : null;
 if (!movie) {
@@ -99,7 +100,7 @@ function pause() {
   $("toggle").title = "Play (Space)";
   $("toggle").setAttribute("aria-label", "Play");
   music?.pause();
-  if (time >= 75 && time < 78) draw();
+  if (inVideo()) draw();
   wake();
 }
 function play() {

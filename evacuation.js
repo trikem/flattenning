@@ -404,7 +404,8 @@ export function evacuation(world, giant, cast) {
     }
     light.target.position.set(0, 0, active ? (inside ? -7 : -2) : 0);
     light.position.set(-24, 18, 6).add(light.target.position);
-    room.visible = inside && active;
+    // Cut from the watching family to their view of the departing ships.
+    room.visible = active && t < 45;
     ships.visible = giant.group.visible = active;
     traces.visible = active && !inside;
     plumeTime.value = t;
